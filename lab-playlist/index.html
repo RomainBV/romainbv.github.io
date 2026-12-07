@@ -44,8 +44,8 @@
   h2#mTitle{color:var(--primary-color);font-size:1.5rem;font-weight:600;margin-bottom:4px}
   h2#mTitle .subm{font-weight:400;color:var(--muted);font-size:1rem}
   #mMeta{font-size:13px;color:var(--light-text);margin-bottom:16px}
-  .scorebox{background:#f4ecdd;border:1px solid var(--border);border-radius:10px;overflow-x:auto;overflow-y:hidden;position:relative;margin-bottom:14px;min-height:168px}
-  .score{display:none}.score.on{display:block}
+  .scorebox{background:#f4ecdd;border:1px solid var(--border);border-radius:10px;overflow:hidden;position:relative;margin-bottom:14px;min-height:168px}
+  .score{display:none;will-change:transform}.score.on{display:block}
   .scorebox svg{height:168px;width:auto;display:block}
   .scorebox svg .note.active *{fill:#9c5a2a!important;stroke:#9c5a2a!important}
   #cursor{stroke:var(--red);stroke-width:90;opacity:.85}
@@ -9335,7 +9335,7 @@ function initAudio(){CFG.forEach(c=>{A[c.id]={};const urls=new Set();
     a.addEventListener('loadedmetadata',()=>{loaded++;if(loaded>=totalAudio)setStatus("");});
     a.addEventListener('error',()=>setStatus("Erreur ("+u.split('/').pop()+")."));});});}
 const PAN_OK=location.protocol!=='file:';
-let actx=null,wired=false;const P={};
+let actx=null,wired=false,master=null,lim=null;const P={};
 function ensureAudioGraph(){if(!PAN_OK)return;try{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();}catch(e){return;}
   if(!wired){wired=true;for(const id in A){P[id]={};for(const u in A[id]){try{const src=actx.createMediaElementSource(A[id][u]);const pan=actx.createStereoPanner();src.connect(pan).connect(actx.destination);P[id][u]=pan;}catch(e){}}}}}
 function applyPan(){const vs=voices();for(let i=0;i<vs.length;i++){const pn=P[st.cfg]&&P[st.cfg][urlFor(i,st.bank)];if(pn)try{pn.pan.value=st.tr[i].pan||0;}catch(e){}}}
@@ -9360,10 +9360,10 @@ function switchBank(b){if(b===st.bank)return;const cur=curPos();const c=C();let 
 function fmt(s){s=Math.max(0,s|0);return (s/60|0)+":"+String(s%60).padStart(2,"0");}
 let seeking=false;
 function tick(){if(!st.playing)return;if(curPos()>=DUR[st.bank]-0.05){if(st.loop){st.pos=0;resync(true);}else{stopPlay();return;}}draw();requestAnimationFrame(tick);}
-let svg=null,cursor=null,XP=[],activeIds=[],svgW=0,boxW=0;
+let svg=null,cursor=null,XP=[],activeIds=[],svgW=0,boxW=0,scoreDiv=null;
 function setupScore(){
   document.querySelectorAll('.score').forEach(d=>d.classList.remove('on'));
-  const div=document.getElementById('score-'+st.cfg);div.classList.add('on');
+  const div=document.getElementById('score-'+st.cfg);div.classList.add('on');scoreDiv=div;
   svg=div.querySelector('svg');svg.style.height=C().scoreH+'px';
   const old=svg.querySelector('#cursor');if(old)old.remove();
   cursor=document.createElementNS("http://www.w3.org/2000/svg","line");cursor.id="cursor";svg.appendChild(cursor);
@@ -9382,7 +9382,7 @@ function warpS2M(c,s){const w=c.warp;if(!w||!w.length)return s;if(s<=w[0][0])ret
 function warpM2S(c,mm){const w=c.warp;if(!w||!w.length)return mm;if(mm<=w[0][1])return w[0][0];if(mm>=w[w.length-1][1])return w[w.length-1][0];let lo=0,hi=w.length-1;while(lo<hi-1){const m=(lo+hi)>>1;if(w[m][1]<=mm)lo=m;else hi=m;}const a=w[lo],b=w[hi],f=(mm-a[1])/Math.max(1e-6,b[1]-a[1]);return a[0]+f*(b[0]-a[0]);}
 function curMs(){const c=C();if(st.bank==="midi")return Math.min(curPos()*1000,MAXMS);if(c.warp)return Math.min(warpS2M(c,curPos())*1000,MAXMS);return curP()*MAXMS;}
 function draw(){if(!svg)return;const ms=curMs(),x=xAtMs(ms);cursor.setAttribute("x1",x);cursor.setAttribute("x2",x);highlight(ms);
-  if(svgW){const tgt=(x/VBW)*svgW-boxW*0.42;const bx=box();if(Math.abs(tgt-bx.scrollLeft)>1.5)bx.scrollLeft=tgt;}
+  if(svgW&&scoreDiv){let tgt=(x/VBW)*svgW-boxW*0.42;tgt=Math.max(0,Math.min(tgt,Math.max(0,svgW-boxW)));scoreDiv.style.transform='translate3d('+(-tgt)+'px,0,0)';}
   $("#time").textContent=fmt(ms/1000)+" / "+fmt(MAXMS/1000);if(!seeking)$("#seek").value=curP()*1000;}
 function renderTracks(){const el=$("#tracks");el.innerHTML="";const anySolo=st.tr.some(x=>x.solo);const lg=document.documentElement.getAttribute('data-lang')||'fr';
   voices().forEach((v,i)=>{const dim=st.tr[i].muted||(anySolo&&!st.tr[i].solo);const row=document.createElement("div");row.className="track"+(dim?" dim":"");
