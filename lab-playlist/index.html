@@ -48,7 +48,7 @@
   .score{display:none;will-change:transform}.score.on{display:block}
   .scorebox svg{height:168px;width:auto;display:block}
   .scorebox svg .note.active *{fill:#9c5a2a!important;stroke:#9c5a2a!important}
-  #cursor{stroke:var(--red);stroke-width:90;opacity:.85}
+  #pcursor{position:absolute;top:0;left:0;width:2px;background:var(--red);opacity:.85;pointer-events:none;will-change:transform;z-index:5;display:none}
   .ab{display:flex;gap:8px;background:var(--bg-panel);padding:6px;border-radius:10px;margin-bottom:14px;border:1px solid var(--border)}
   .ab button{flex:1;border:0;padding:13px;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;background:transparent;color:var(--muted);transition:.15s;font-family:inherit}
   .ab button.real.on{background:var(--accent-color);color:#1a1512}
@@ -9365,10 +9365,10 @@ function setupScore(){
   document.querySelectorAll('.score').forEach(d=>d.classList.remove('on'));
   const div=document.getElementById('score-'+st.cfg);div.classList.add('on');scoreDiv=div;
   svg=div.querySelector('svg');svg.style.height=C().scoreH+'px';
-  const old=svg.querySelector('#cursor');if(old)old.remove();
-  cursor=document.createElementNS("http://www.w3.org/2000/svg","line");cursor.id="cursor";svg.appendChild(cursor);
+  const oldL=svg.querySelector('#cursor');if(oldL)oldL.remove();
   VBH=6600;const vb=svg.getAttribute("viewBox");if(vb){const a=vb.split(/\s+/).map(Number);VBH=a[3];VBW=a[2];}
-  cursor.setAttribute("y1",0);cursor.setAttribute("y2",VBH);cursor.setAttribute("stroke-width",Math.round(VBW/850));
+  cursor=document.getElementById('pcursor');if(!cursor){cursor=document.createElement('div');cursor.id='pcursor';box().appendChild(cursor);}
+  cursor.style.height=C().scoreH+'px';cursor.style.display='block';cursor.style.transform='translate3d(0,0,0)';
   buildX();
   svgW=svg.getBoundingClientRect().width;boxW=box().clientWidth;
 }
@@ -9381,8 +9381,8 @@ const box=()=>$("#scorebox");
 function warpS2M(c,s){const w=c.warp;if(!w||!w.length)return s;if(s<=w[0][0])return w[0][1];if(s>=w[w.length-1][0])return w[w.length-1][1];let lo=0,hi=w.length-1;while(lo<hi-1){const m=(lo+hi)>>1;if(w[m][0]<=s)lo=m;else hi=m;}const a=w[lo],b=w[hi],f=(s-a[0])/Math.max(1e-6,b[0]-a[0]);return a[1]+f*(b[1]-a[1]);}
 function warpM2S(c,mm){const w=c.warp;if(!w||!w.length)return mm;if(mm<=w[0][1])return w[0][0];if(mm>=w[w.length-1][1])return w[w.length-1][0];let lo=0,hi=w.length-1;while(lo<hi-1){const m=(lo+hi)>>1;if(w[m][1]<=mm)lo=m;else hi=m;}const a=w[lo],b=w[hi],f=(mm-a[1])/Math.max(1e-6,b[1]-a[1]);return a[0]+f*(b[0]-a[0]);}
 function curMs(){const c=C();if(st.bank==="midi")return Math.min(curPos()*1000,MAXMS);if(c.warp)return Math.min(warpS2M(c,curPos())*1000,MAXMS);return curP()*MAXMS;}
-function draw(){if(!svg)return;const ms=curMs(),x=xAtMs(ms);cursor.setAttribute("x1",x);cursor.setAttribute("x2",x);highlight(ms);
-  if(svgW&&scoreDiv){let tgt=(x/VBW)*svgW-boxW*0.42;tgt=Math.max(0,Math.min(tgt,Math.max(0,svgW-boxW)));scoreDiv.style.transform='translate3d('+(-tgt)+'px,0,0)';}
+function draw(){if(!svg)return;const ms=curMs(),x=xAtMs(ms);highlight(ms);
+  if(svgW&&scoreDiv){const px=(x/VBW)*svgW;let tgt=px-boxW*0.42;tgt=Math.max(0,Math.min(tgt,Math.max(0,svgW-boxW)));scoreDiv.style.transform='translate3d('+(-tgt)+'px,0,0)';if(cursor)cursor.style.transform='translate3d('+(px-tgt)+'px,0,0)';}
   $("#time").textContent=fmt(ms/1000)+" / "+fmt(MAXMS/1000);if(!seeking)$("#seek").value=curP()*1000;}
 function renderTracks(){const el=$("#tracks");el.innerHTML="";const anySolo=st.tr.some(x=>x.solo);const lg=document.documentElement.getAttribute('data-lang')||'fr';
   voices().forEach((v,i)=>{const dim=st.tr[i].muted||(anySolo&&!st.tr[i].solo);const row=document.createElement("div");row.className="track"+(dim?" dim":"");
@@ -9415,7 +9415,7 @@ $("#abReal").onclick=()=>switchBank("real");
 $("#abMidi").onclick=()=>switchBank("midi");
 document.querySelectorAll('.pl-item').forEach(b=>b.onclick=()=>selectCfg(b.dataset.cfg));
 const seek=$("#seek");
-seek.addEventListener("input",()=>{seeking=true;const p=seek.value/1000;const ms=st.bank==="midi"?Math.min(p*DUR.midi*1000,MAXMS):(C().warp?Math.min(warpS2M(C(),p*DUR.real)*1000,MAXMS):p*MAXMS);$("#time").textContent=fmt(ms/1000)+" / "+fmt(MAXMS/1000);const x=xAtMs(ms);if(cursor){cursor.setAttribute("x1",x);cursor.setAttribute("x2",x);}});
+seek.addEventListener("input",()=>{seeking=true;const p=seek.value/1000;const ms=st.bank==="midi"?Math.min(p*DUR.midi*1000,MAXMS):(C().warp?Math.min(warpS2M(C(),p*DUR.real)*1000,MAXMS):p*MAXMS);$("#time").textContent=fmt(ms/1000)+" / "+fmt(MAXMS/1000);const x=xAtMs(ms);if(cursor&&svgW){const px=(x/VBW)*svgW;let tgt=px-boxW*0.42;tgt=Math.max(0,Math.min(tgt,Math.max(0,svgW-boxW)));if(scoreDiv)scoreDiv.style.transform='translate3d('+(-tgt)+'px,0,0)';cursor.style.transform='translate3d('+(px-tgt)+'px,0,0)';}});
 seek.addEventListener("change",()=>{const p=seek.value/1000;seeking=false;st.pos=p*DUR[st.bank];resync(st.playing);});
 window.addEventListener("resize",()=>{if(svg){svgW=svg.getBoundingClientRect().width;boxW=box().clientWidth;draw();}});
 initAudio();selectCfg(st.cfg);setStatus("Chargement...");
