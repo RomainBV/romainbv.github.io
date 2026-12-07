@@ -9343,18 +9343,25 @@ function pauseAll(){for(const id in A)for(const u in A[id]){try{A[id][u].pause()
 function applyGains(){const anySolo=st.tr.some(x=>x.solo);activeEls().forEach((e,i)=>{if(!e)return;const t=st.tr[i];const ok=(anySolo?t.solo:true)&&!t.muted;e.muted=!ok;e.volume=t.vol;});}
 function curPos(){const c=clockEl();return st.playing&&c?c.currentTime:st.pos;}
 function curP(){return Math.max(0,Math.min(1,curPos()/DUR[st.bank]));}
+let clk={t0:0,pos0:0,on:false};
+function startClk(){clk.t0=performance.now();clk.pos0=st.pos;clk.on=true;}
+function smoothPos(){const c=clockEl();const real=(st.playing&&c)?c.currentTime:st.pos;
+  if(!clk.on||!st.playing)return real;
+  let w=clk.pos0+(performance.now()-clk.t0)/1000;const err=real-w;
+  if(Math.abs(err)>0.25){clk.t0=performance.now();clk.pos0=real;return real;}
+  clk.pos0+=err*0.04;return clk.pos0+(performance.now()-clk.t0)/1000;}
 function resync(playIt){pauseAll();const els=activeEls().filter(Boolean);const tgt=e=>Math.max(0,Math.min(st.pos,(e.duration||DUR[st.bank])-0.03));
   if(!playIt){els.forEach(e=>{try{e.currentTime=tgt(e);}catch(x){}});applyGains();applyPan();st.playing=false;$("#play").innerHTML="&#9654;";draw();return;}
   let pending=els.length,done=false;
-  const go=()=>{if(done)return;done=true;applyGains();applyPan();els.forEach(e=>{try{e.play().catch(()=>{});}catch(x){}});st.playing=true;$("#play").innerHTML="&#10074;&#10074;";tick();};
+  const go=()=>{if(done)return;done=true;applyGains();applyPan();els.forEach(e=>{try{e.play().catch(()=>{});}catch(x){}});st.playing=true;startClk();$("#play").innerHTML="&#10074;&#10074;";tick();};
   if(!els.length){go();return;}
   els.forEach(e=>{const onS=()=>{e.removeEventListener("seeked",onS);if(--pending<=0)go();};
     try{const want=tgt(e);if(Math.abs(e.currentTime-want)<0.02){if(--pending<=0)go();}else{e.addEventListener("seeked",onS);e.currentTime=want;}}catch(x){if(--pending<=0)go();}});
   setTimeout(()=>{go();},220);
 }
 function play(){ensureAudioGraph();st.pos=curPos();if(!activeEls()[0]){setStatus("Audio pas encore pret.");return;}resync(true);}
-function pause(){st.pos=curPos();pauseAll();st.playing=false;$("#play").innerHTML="&#9654;";}
-function stopPlay(){pauseAll();st.playing=false;st.pos=0;$("#play").innerHTML="&#9654;";try{activeEls().forEach(e=>{if(e)e.currentTime=0;});}catch(x){}draw();}
+function pause(){st.pos=curPos();pauseAll();st.playing=false;clk.on=false;$("#play").innerHTML="&#9654;";}
+function stopPlay(){pauseAll();st.playing=false;clk.on=false;st.pos=0;$("#play").innerHTML="&#9654;";try{activeEls().forEach(e=>{if(e)e.currentTime=0;});}catch(x){}draw();}
 function switchBank(b){if(b===st.bank)return;const cur=curPos();const c=C();let np2;if(c.warp){np2=(b==="midi")?warpS2M(c,cur):warpM2S(c,cur);}else{np2=(cur/DUR[st.bank])*DUR[b];}
   st.bank=b;st.pos=np2;$("#abReal").classList.toggle("on",b==="real");$("#abMidi").classList.toggle("on",b==="midi");resync(st.playing);}
 function fmt(s){s=Math.max(0,s|0);return (s/60|0)+":"+String(s%60).padStart(2,"0");}
@@ -9380,7 +9387,7 @@ function highlight(ms){let idx=-1;for(let i=0;i<XP.length;i++){if(XP[i].t<=ms)id
 const box=()=>$("#scorebox");
 function warpS2M(c,s){const w=c.warp;if(!w||!w.length)return s;if(s<=w[0][0])return w[0][1];if(s>=w[w.length-1][0])return w[w.length-1][1];let lo=0,hi=w.length-1;while(lo<hi-1){const m=(lo+hi)>>1;if(w[m][0]<=s)lo=m;else hi=m;}const a=w[lo],b=w[hi],f=(s-a[0])/Math.max(1e-6,b[0]-a[0]);return a[1]+f*(b[1]-a[1]);}
 function warpM2S(c,mm){const w=c.warp;if(!w||!w.length)return mm;if(mm<=w[0][1])return w[0][0];if(mm>=w[w.length-1][1])return w[w.length-1][0];let lo=0,hi=w.length-1;while(lo<hi-1){const m=(lo+hi)>>1;if(w[m][1]<=mm)lo=m;else hi=m;}const a=w[lo],b=w[hi],f=(mm-a[1])/Math.max(1e-6,b[1]-a[1]);return a[0]+f*(b[0]-a[0]);}
-function curMs(){const c=C();if(st.bank==="midi")return Math.min(curPos()*1000,MAXMS);if(c.warp)return Math.min(warpS2M(c,curPos())*1000,MAXMS);return curP()*MAXMS;}
+function curMs(){const c=C();const p=smoothPos();if(st.bank==="midi")return Math.min(p*1000,MAXMS);if(c.warp)return Math.min(warpS2M(c,p)*1000,MAXMS);return Math.max(0,Math.min(1,p/DUR[st.bank]))*MAXMS;}
 function draw(){if(!svg)return;const ms=curMs(),x=xAtMs(ms);highlight(ms);
   if(svgW&&scoreDiv){const px=(x/VBW)*svgW;let tgt=px-boxW*0.42;tgt=Math.max(0,Math.min(tgt,Math.max(0,svgW-boxW)));scoreDiv.style.transform='translate3d('+(-tgt)+'px,0,0)';if(cursor)cursor.style.transform='translate3d('+(px-tgt)+'px,0,0)';}
   $("#time").textContent=fmt(ms/1000)+" / "+fmt(MAXMS/1000);if(!seeking)$("#seek").value=curP()*1000;}
